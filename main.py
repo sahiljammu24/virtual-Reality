@@ -21,7 +21,7 @@ from apps.game_menu import GameMenuApp
 import utils
 
 # ------------------- ARDUINO CONFIGURATION -------------------
-SERIAL_PORT = 'COM13'
+SERIAL_PORT = 'COM3'
 BAUD_RATE = 9600
 # -------------------------------------------------------------
 
