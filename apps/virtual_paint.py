@@ -44,7 +44,7 @@ class VirtualPainter:
         self.color_rect_size = 50 # Diameter for circles
         self.color_padding = 10
         self.ui_y_offset = 20
-        self.color_y_start = self.ui_y_offset
+        self.color_y_start = 100
 
         total_colors_width = len(self.brush_colors) * (self.color_rect_size + self.color_padding) - self.color_padding
         self.color_x_start = 1280 - total_colors_width - self.color_padding # Right align
@@ -109,9 +109,23 @@ class VirtualPainter:
             hand1 = hands[0]
             lmList = hand1["lmList"]
             hand_type = hand1["type"]
-            x1, y1 = lmList[8][0:2]
-            x2, y2 = lmList[12][0:2]
-            xt, yt = lmList[4][0:2]
+            
+            # Raw Coordinates
+            raw_x1, raw_y1 = lmList[8][0:2] # Index Tip
+            raw_x2, raw_y2 = lmList[12][0:2] # Middle Tip
+            
+            # Cursor Smoothing (Simple Moving Average)
+            # Initialize if not set
+            if not hasattr(self, 'smooth_x'): self.smooth_x, self.smooth_y = raw_x1, raw_y1
+            
+            alpha = 0.5 # Smoothing factor (0.0 - 1.0, lower is smoother but more lag)
+            self.smooth_x = int(self.smooth_x * (1 - alpha) + raw_x1 * alpha)
+            self.smooth_y = int(self.smooth_y * (1 - alpha) + raw_y1 * alpha)
+            
+            x1, y1 = self.smooth_x, self.smooth_y
+            x2, y2 = raw_x2, raw_y2 # Middle finger doesn't need as much smoothing for triggering
+            xt, yt = lmList[4][0:2] # Thumb
+
             fingers = self._get_finger_up_status(lmList, hand_type)
             current_time = time.time()
 
@@ -160,12 +174,14 @@ class VirtualPainter:
                 else:
                     cv2.circle(img, (xt, yt), thickness // 2, size_visualization_color, cv2.FILLED)
                 
+                cv2.putText(img, str(thickness), (xt, yt - thickness // 2 - 10), cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 0), 4)
                 cv2.putText(img, str(thickness), (xt, yt - thickness // 2 - 10), cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 255, 255), 2)
 
 
             elif is_clearing:
                 self.undo_stack.append(self.draw_canvas.copy())
                 self.draw_canvas = np.zeros((720, 1280, 3), np.uint8)
+                cv2.putText(img, "Cleared Canvas", (500, 360), cv2.FONT_HERSHEY_SIMPLEX, 2, (0, 0, 0), 6)
                 cv2.putText(img, "Cleared Canvas", (500, 360), cv2.FONT_HERSHEY_SIMPLEX, 2, (0, 0, 255), 3)
 
             elif is_pointing:
@@ -181,6 +197,7 @@ class VirtualPainter:
                      cv2.circle(img, (x1, y1), thickness // 2, cursor_color, cv2.FILLED)
                      cv2.circle(img, (x1, y1), thickness // 2, self.WHITE, 2)
                 
+                cv2.putText(img, str(thickness), (x1, y1 - thickness // 2 - 10), cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 0), 4)
                 cv2.putText(img, str(thickness), (x1, y1 - thickness // 2 - 10), cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 255, 255), 2)
 
 
@@ -218,16 +235,19 @@ class VirtualPainter:
                     elif item_type == "clear":
                         self.undo_stack.append(self.draw_canvas.copy())
                         self.draw_canvas = np.zeros((720, 1280, 3), np.uint8)
+                        cv2.putText(img, "Cleared Canvas", (500, 360), cv2.FONT_HERSHEY_SIMPLEX, 2, (0, 0, 0), 6)
                         cv2.putText(img, "Cleared Canvas", (500, 360), cv2.FONT_HERSHEY_SIMPLEX, 2, (0, 0, 255), 3)
                     elif item_type == "save":
                         timestamp = time.strftime("%Y%m%d-%H%M%S")
                         filename = f"virtual_paint_artwork_{timestamp}.png"
                         cv2.imwrite(filename, self.draw_canvas)
+                        cv2.putText(img, "Saved!", (500, 360), cv2.FONT_HERSHEY_SIMPLEX, 2, (0, 0, 0), 6)
                         cv2.putText(img, "Saved!", (500, 360), cv2.FONT_HERSHEY_SIMPLEX, 2, (0, 255, 0), 3)
                     elif item_type == "undo":
                         if self.undo_stack:
                             self.draw_canvas = self.undo_stack.pop()
                     elif item_type == "shape":
+                        self.is_erasing = False # Exit eraser mode when changing shape
                         idx = self.shape_modes.index(self.current_shape_mode)
                         self.current_shape_mode = self.shape_modes[(idx + 1) % len(self.shape_modes)]
                         # When changing shape modes:
@@ -237,7 +257,7 @@ class VirtualPainter:
                     self.last_hovered_item = None
             elif is_drawing:
                 self.last_hovered_item = None
-                cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
+                cx, cy = x1, y1 # Use smoothed index tip for drawing to match pointing
                 
                 # Start of Stroke
                 if not self.was_drawing:
@@ -326,7 +346,10 @@ class VirtualPainter:
             label = name.capitalize()
             if name == "shape":
                 label = self.current_shape_mode
+                if self.is_erasing:
+                    label = "None"
             
+            cv2.putText(img, label, (x + 45, y + 38), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 4)
             cv2.putText(img, label, (x + 45, y + 38), cv2.FONT_HERSHEY_SIMPLEX, 0.6, self.WHITE, 2)
 
             # Icons

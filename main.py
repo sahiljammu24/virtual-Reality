@@ -26,7 +26,7 @@ BAUD_RATE = 9600
 # -------------------------------------------------------------
 
 # 1. Initialization
-cap = cv2.VideoCapture(0)
+cap = cv2.VideoCapture(1)
 cap.set(3, 1280)
 cap.set(4, 720)
 
@@ -107,10 +107,12 @@ home_apps = [
 app_state = "home"
 click_threshold = 50
 can_toggle_switch = True
+back_gesture_start_time = 0
+BACK_GESTURE_DURATION = 1.0
 
 # Button properties
-back_button = utils.Button((930, 650), (150, 60), "Back", color=(200, 200, 200), text_color=(0, 0, 0))
-quit_button = utils.Button((1100, 650), (150, 60), "Quit", color=(0, 0, 150), text_color=(255, 255, 255))
+back_button = utils.Button((940, 20), (150, 60), "Back", color=(200, 200, 200), text_color=(0, 0, 0))
+quit_button = utils.Button((1110, 20), (150, 60), "Quit", color=(0, 0, 150), text_color=(255, 255, 255))
 
 def is_cursor_over(cursor, pos, size):
     if not cursor: return False
@@ -247,6 +249,35 @@ while True:
     img = cv2.flip(img, 1)
     hands, img = detector.findHands(img, flipType=False)
     
+    # --- Easy Navigation Gesture (Call Me / Shaka OR Open Hand) ---
+    if hands:
+        hand = hands[0]
+        fingers = detector.fingersUp(hand)
+        # Thumb and Pinky UP ([1, 0, 0, 0, 1]) OR Open Hand ([1, 1, 1, 1, 1])
+        if fingers == [1, 0, 0, 0, 1] or fingers == [1, 1, 1, 1, 1]:
+            if back_gesture_start_time == 0:
+                back_gesture_start_time = time.time()
+            
+            elapsed = time.time() - back_gesture_start_time
+            progress = min(elapsed / BACK_GESTURE_DURATION, 1.0)
+            
+            # Visual Feedback
+            cx, cy = hand['center']
+            # Draw loading arc
+            cv2.ellipse(img, (cx, cy), (40, 40), -90, 0, int(360 * progress), (0, 255, 255), 4)
+            utils.draw_text_centered(img, "HOME", cv2.FONT_HERSHEY_PLAIN, 1.5, (255, 255, 255), 2, cx, cy - 50)
+            
+            if progress >= 1.0:
+                app_state = "home"
+                back_gesture_start_time = 0
+                # Optional: Reset specific states if needed
+                game_menu_instance.reset()
+        else:
+            back_gesture_start_time = 0
+    else:
+        back_gesture_start_time = 0
+    # ------------------------------------------------------
+    
     gesture_manager.update(img, hands)
     cursor = gesture_manager.get_cursor()
     dist_pinch = gesture_manager.dist_pinch
@@ -296,16 +327,14 @@ while True:
     quit_button.draw(img, cursor)
     
     # Draw custom cursor
-    gesture_manager.draw_cursor(img)
+    if app_state != "virtual_paint" and (app_state != "games" or game_menu_instance.state == "menu"):
+        gesture_manager.draw_cursor(img)
 
     # Final display
     cv2.namedWindow("Virtual Home", cv2.WND_PROP_FULLSCREEN)
     cv2.setWindowProperty("Virtual Home", cv2.WND_PROP_FULLSCREEN, cv2.WINDOW_FULLSCREEN)
+    cv2.putText(img, "Create by Sahil Jammu!", (10, 700), cv2.FONT_HERSHEY_PLAIN, 2, (0, 0, 0), 5)
     cv2.putText(img, "Create by Sahil Jammu!", (10, 700), cv2.FONT_HERSHEY_PLAIN, 2, (255, 255, 255), 2)
     cv2.imshow("Virtual Home", img)
-    if cv2.waitKey(1) & 0xFF == ord('q'): break
-
-# 4. Cleanup
-cap.release()
-cv2.destroyAllWindows()
-if ser and ser.is_open: ser.close()
+    if cv2.waitKey(1) & 0xFF == ord('q'): 
+        break

@@ -8,3 +8,8 @@ glfw
 numpy
 ultralytics
 requests
+livekit
+livekit-agents
+livekit-plugins-openai
+python-dotenv
+protobuf

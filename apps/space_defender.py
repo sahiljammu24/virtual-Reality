@@ -208,10 +208,15 @@ class SpaceDefenderApp:
 
         # Update Items
         for item in self.items[:]:
+            if item not in self.items:
+                continue
+
             item.update(is_frozen)
             item.draw(img)
             if item.is_expired(is_frozen):
-                self.items.remove(item)
+                if item in self.items:
+                    self.items.remove(item)
+                continue
             
             # Interaction
             if cursor and is_click:
@@ -245,30 +250,31 @@ class SpaceDefenderApp:
                         self.score += 50
                         self.items.clear() # Kill all
                         self.play_sound("bomb") 
+                        break # Stop loop as all items are gone
                     elif item.item_type == "freeze":
                         self.freeze_timer = 90 # ~3 seconds
-                        self.items.remove(item)
+                        if item in self.items: self.items.remove(item)
                         self.play_sound("powerup")
                     elif item.item_type == "time":
                         self.start_time += 5 # Extend time
                         self.floating_texts.append({'text': '+5s', 'pos': list(item.pos), 'life': 30, 'color': (0, 255, 0), 'type': 'normal', 'scale': 1.5})
-                        self.items.remove(item)
+                        if item in self.items: self.items.remove(item)
                         self.play_sound("powerup")
                     elif item.item_type == "mine":
                         self.start_time -= 5 # Lose time
                         self.floating_texts.append({'text': '-5s', 'pos': list(item.pos), 'life': 30, 'color': (0, 0, 255), 'type': 'normal', 'scale': 1.5})
-                        self.items.remove(item)
+                        if item in self.items: self.items.remove(item)
                         self.play_sound("bomb")
                         # Visual feedback for damage
                         cv2.circle(img, (int(item.pos[0]), int(item.pos[1])), 60, (0, 0, 255), 5)
                     elif item.item_type == "gold":
                         self.score += 50
-                        self.items.remove(item)
+                        if item in self.items: self.items.remove(item)
                         self.play_sound("points")
                     else: # Alien
                         self.score += 10
                         self.play_sound("hit")
-                        self.items.remove(item)
+                        if item in self.items: self.items.remove(item)
                     
                     # Spawn particles
                     for _ in range(10):
@@ -301,9 +307,9 @@ class SpaceDefenderApp:
             if ft['life'] <= 0:
                 self.floating_texts.remove(ft)
 
-        # UI - Moved to Top Right
-        utils.draw_text_centered(img, f"Score: {self.score}", cv2.FONT_HERSHEY_PLAIN, 2, (255, 255, 255), 2, 1050, 50)
-        utils.draw_text_centered(img, f"Time: {self.time_left}", cv2.FONT_HERSHEY_PLAIN, 2, (0, 255, 255), 2, 1050, 90)
+        # 6. Draw Score
+        utils.draw_text_centered(img, f"Score: {self.score}", cv2.FONT_HERSHEY_PLAIN, 2, (255, 255, 255), 2, 100, 50)
+        utils.draw_text_centered(img, f"Time: {self.time_left}", cv2.FONT_HERSHEY_PLAIN, 2, (0, 255, 255), 2, 100, 90)
         
         # Cursor Crosshair
         if cursor:

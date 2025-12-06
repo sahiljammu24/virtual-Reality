@@ -123,6 +123,7 @@ class FruitSlicerApp:
         self.velocity_base = 2
         self.frenzy_timer = 0
         self.has_shield = False
+        self.shield_timer = 0
         self.giant_timer = 0
         self.freeze_timer = 0
         
@@ -138,6 +139,7 @@ class FruitSlicerApp:
         self.game_state = "game"
         self.frenzy_timer = 0
         self.has_shield = False
+        self.shield_timer = 0
         self.giant_timer = 0
         self.freeze_timer = 0
         self.play_sound("slice")
@@ -217,6 +219,13 @@ class FruitSlicerApp:
             self.freeze_timer -= 1
             is_frozen = True
             utils.draw_text_centered(img, "FROZEN!", cv2.FONT_HERSHEY_PLAIN, 4, (0, 255, 255), 4, 640, 300)
+            
+        # Shield Logic
+        if self.shield_timer > 0:
+            self.shield_timer -= 1
+            self.has_shield = True
+        else:
+            self.has_shield = False
 
         # Adjusted Difficulty Scaling (Less aggressive spawn rate)
         spawn_rate = min(0.15, self.spawn_rate_base + self.score * 0.002) * spawn_multiplier
@@ -295,11 +304,16 @@ class FruitSlicerApp:
             if ft['life'] <= 0:
                 self.floating_texts.remove(ft)
 
-        # UI - Top Right
-        cv2.putText(img, f"Score: {self.score}", (1000, 50), cv2.FONT_HERSHEY_PLAIN, 2, (255, 255, 255), 2)
-        cv2.putText(img, f"Lives: {self.lives}", (1000, 90), cv2.FONT_HERSHEY_PLAIN, 2, (0, 255, 0), 2)
-        if self.has_shield:
-            cv2.putText(img, "SHIELD ACTIVE", (1000, 130), cv2.FONT_HERSHEY_PLAIN, 2, (0, 255, 255), 2)
+        # UI Overlay
+        cv2.putText(img, f"Score: {self.score}", (30, 50), cv2.FONT_HERSHEY_PLAIN, 2, (0, 0, 0), 5)
+        cv2.putText(img, f"Score: {self.score}", (30, 50), cv2.FONT_HERSHEY_PLAIN, 2, (255, 255, 255), 2)
+        
+        cv2.putText(img, f"Lives: {self.lives}", (30, 90), cv2.FONT_HERSHEY_PLAIN, 2, (0, 0, 0), 5)
+        cv2.putText(img, f"Lives: {self.lives}", (30, 90), cv2.FONT_HERSHEY_PLAIN, 2, (0, 255, 0), 2)
+        
+        if self.shield_timer > 0:
+             cv2.putText(img, "SHIELD ACTIVE", (1000, 130), cv2.FONT_HERSHEY_PLAIN, 2, (0, 0, 0), 5)
+             cv2.putText(img, "SHIELD ACTIVE", (1000, 130), cv2.FONT_HERSHEY_PLAIN, 2, (0, 255, 255), 2)
 
     def apply_power_up(self, power_up_info):
         effect = power_up_info["effect"]
@@ -318,6 +332,7 @@ class FruitSlicerApp:
             self.play_sound("frenzy_start")
         elif effect == "shield":
             self.has_shield = True
+            self.shield_timer = 300
             self.play_sound("powerup")
         elif effect == "giant":
             self.giant_timer = 150

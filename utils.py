@@ -116,17 +116,44 @@ class GestureManager:
 
     def draw_cursor(self, img):
         if self.cursor:
-            # Draw a visual cursor at the pinch center if pinching, or index tip otherwise
-            cx, cy = self.cursor
+            cx, cy = int(self.cursor[0]), int(self.cursor[1])
             
-            # If pinching, show the center point
-            if self.dist_pinch < 60:
-                cx, cy = self.pinch_info[4], self.pinch_info[5]
-                cv2.circle(img, (int(cx), int(cy)), 15, (0, 255, 0), cv2.FILLED)
-                cv2.circle(img, (int(cx), int(cy)), 15, (255, 255, 255), 2)
-            else:
-                cv2.circle(img, (int(cx), int(cy)), 10, (255, 0, 255), cv2.FILLED)
-                cv2.circle(img, (int(cx), int(cy)), 10, (255, 255, 255), 2)
+            # Draw a mouse pointer arrow
+            # Tip at (cx, cy)
+            # Tail points down-right
+            pointer_pts = np.array([
+                [cx, cy],             # Tip
+                [cx + 15, cy + 25],   # Right corner
+                [cx + 5, cy + 25],    # Notch right
+                [cx, cy + 35],        # Tail bottom
+                [cx - 5, cy + 25],    # Notch left
+                [cx - 15, cy + 25]    # Left corner
+            ], np.int32)
+            
+            # Simpler Arrow Shape
+            pointer_pts = np.array([
+                [cx, cy],
+                [cx + 20, cy + 10],
+                [cx + 10, cy + 15],
+                [cx + 15, cy + 30],
+                [cx + 10, cy + 32],
+                [cx + 5, cy + 17],
+                [cx - 5, cy + 25]
+            ], np.int32)
+            
+            # Better Cursor Polygon (Classic Arrow)
+            cursor_poly = np.array([
+                [cx, cy],             # Tip
+                [cx, cy + 25],        # Left edge down
+                [cx + 8, cy + 20],    # Inner notch
+                [cx + 12, cy + 28],   # Tail part 1
+                [cx + 16, cy + 26],   # Tail part 2
+                [cx + 12, cy + 18],   # Inner notch
+                [cx + 20, cy + 18]    # Right edge
+            ], np.int32)
+
+            cv2.fillPoly(img, [cursor_poly], (255, 255, 255)) # White fill
+            cv2.polylines(img, [cursor_poly], True, (0, 0, 0), 2) # Black outline
 
 # --- Drawing Utilities ---
 
@@ -162,11 +189,19 @@ def draw_rounded_rectangle(img, pt1, pt2, color, thickness, radius=10):
         cv2.line(img, (x1, y1 + radius), (x1, y2 - radius), color, thickness)
         cv2.line(img, (x2, y1 + radius), (x2, y2 - radius), color, thickness)
 
-def draw_text_centered(img, text, font, scale, color, thickness, center_x, center_y):
-    """Draws text centered at the given coordinates."""
+def draw_text_centered(img, text, font, scale, color, thickness, center_x, center_y, outline_color=(0, 0, 0), outline_thickness=None):
+    """Draws text centered at the given coordinates with an outline for better visibility."""
     text_size = cv2.getTextSize(text, font, scale, thickness)[0]
     text_x = int(center_x - text_size[0] // 2)
     text_y = int(center_y + text_size[1] // 2)
+    
+    if outline_thickness is None:
+        outline_thickness = thickness + 3
+
+    # Draw Outline
+    if outline_thickness > 0:
+        cv2.putText(img, text, (text_x, text_y), font, scale, outline_color, outline_thickness, cv2.LINE_AA)
+    # Draw Text
     cv2.putText(img, text, (text_x, text_y), font, scale, color, thickness, cv2.LINE_AA)
 
 def wrap_text_to_lines(text, max_width, font=cv2.FONT_HERSHEY_SIMPLEX, font_scale=1.5, font_thickness=2):
@@ -373,13 +408,19 @@ class Button:
         
         # Draw text
         cx, cy = px + w // 2, py + h // 2
+        
+        # Determine outline logic
+        outline_th = None
+        if self.text_color == (0, 0, 0): # Black text
+            outline_th = 0 # No outline
+
         # Handle multi-line text if needed, though centered text is usually single line
-        lines = wrap_text_to_lines(self.text, w - 20, cv2.FONT_HERSHEY_SIMPLEX, 0.7, 2)
+        lines = wrap_text_to_lines(self.text, w - 20, cv2.FONT_HERSHEY_DUPLEX, 0.6, 2)
         if len(lines) == 1:
-             draw_text_centered(img, self.text, cv2.FONT_HERSHEY_SIMPLEX, 0.7, self.text_color, 2, cx, cy)
+             draw_text_centered(img, self.text, cv2.FONT_HERSHEY_DUPLEX, 0.6, self.text_color, 1, cx, cy, outline_thickness=outline_th)
         else:
              # Simple multi-line centering
              total_height = len(lines) * 25
              y_start = cy - total_height // 2 + 10
              for i, line in enumerate(lines):
-                 draw_text_centered(img, line, cv2.FONT_HERSHEY_SIMPLEX, 0.7, self.text_color, 2, cx, y_start + i * 25)
+                 draw_text_centered(img, line, cv2.FONT_HERSHEY_DUPLEX, 0.6, self.text_color, 1, cx, y_start + i * 25, outline_thickness=outline_th)

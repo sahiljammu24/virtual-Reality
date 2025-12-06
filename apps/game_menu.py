@@ -67,9 +67,9 @@ class GameMenuApp:
         return img
 
     def draw_back_to_menu(self, img, cursor, is_click):
-        # Small button top-left to go back to Game Menu
-        bx, by = 30, 30
-        bw, bh = 160, 50
+        # Small button top-right to go back to Game Menu
+        bx, by = 770, 20
+        bw, bh = 160, 60
         
         is_hovered = cursor and bx < cursor[0] < bx + bw and by < cursor[1] < by + bh
         color = (50, 50, 50) if not is_hovered else (100, 100, 100)

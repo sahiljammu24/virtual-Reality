@@ -166,9 +166,11 @@ class FlappyHandApp:
                 utils.draw_star(img, (int(item['x']), int(item['y'])), item['radius'], (0, 255, 255))
             elif item['type'] == "shield":
                 cv2.circle(img, (int(item['x']), int(item['y'])), item['radius'], (255, 0, 0), -1)
+                cv2.putText(img, "S", (int(item['x'])-10, int(item['y'])+10), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 0), 5)
                 cv2.putText(img, "S", (int(item['x'])-10, int(item['y'])+10), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
             elif item['type'] == "tiny":
                 cv2.circle(img, (int(item['x']), int(item['y'])), item['radius'], (128, 0, 128), -1)
+                cv2.putText(img, "T", (int(item['x'])-10, int(item['y'])+10), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 0), 5)
                 cv2.putText(img, "T", (int(item['x'])-10, int(item['y'])+10), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
 
             # Collision
@@ -197,6 +199,7 @@ class FlappyHandApp:
         # Draw Shield Aura
         if self.invincible_timer > 0:
             cv2.circle(img, (int(self.bird_pos[0]), int(self.bird_pos[1])), self.bird_radius + 10, (255, 255, 0), 3)
+            cv2.putText(img, "SHIELD", (int(self.bird_pos[0])-30, int(self.bird_pos[1])-40), cv2.FONT_HERSHEY_PLAIN, 1, (0, 0, 0), 5)
             cv2.putText(img, "SHIELD", (int(self.bird_pos[0])-30, int(self.bird_pos[1])-40), cv2.FONT_HERSHEY_PLAIN, 1, (255, 255, 0), 2)
 
         # 6. Update & Draw Floating Texts

@@ -182,7 +182,8 @@ class QuizApp:
         question_lines = utils.wrap_text_to_lines(self.question, 1000)
         y_offset = 150
         for line in question_lines:
-            cv2.putText(img, line, (100, y_offset), cv2.FONT_HERSHEY_SIMPLEX, 1.5, (0,0,0), 2)
+            cv2.putText(img, line, (100, y_offset), cv2.FONT_HERSHEY_SIMPLEX, 1.5, (0, 0, 0), 5)
+            cv2.putText(img, line, (100, y_offset), cv2.FONT_HERSHEY_SIMPLEX, 1.5, (255, 255, 255), 2)
             y_offset += 40
         
         # Drawing Answer Buttons
@@ -210,6 +211,7 @@ class QuizApp:
                 text_height = len(answer_lines) * 25
                 ans_y_offset = by + (bh - text_height) // 2 + 20
                 for line in answer_lines:
+                    cv2.putText(img, line, (bx + 20, ans_y_offset), cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 0), 4)
                     cv2.putText(img, line, (bx + 20, ans_y_offset), cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 255, 255), 2)
                     ans_y_offset += 25
         
