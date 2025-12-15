@@ -56,104 +56,163 @@ def play_sound(sound_name):
     t.daemon = True
     t.start()
 
+# --- UI Theme ---
+class Theme:
+    # Colors are in BGR format
+    BACKGROUND = (30, 30, 35)
+    SURFACE = (50, 50, 60)
+    SURFACE_HOVER = (70, 70, 80)
+    
+    PRIMARY = (255, 165, 0)      # Cyan/Blue-ish
+    PRIMARY_HOVER = (255, 200, 50)
+    
+    SECONDARY = (100, 100, 100)
+    SECONDARY_HOVER = (130, 130, 130)
+    
+    DANGER = (50, 50, 220)       # Red
+    DANGER_HOVER = (80, 80, 255)
+    
+    SUCCESS = (50, 200, 50)
+    WARNING = (0, 200, 255)      # Orange
+    
+    TEXT_MAIN = (240, 240, 245)
+    TEXT_DIM = (180, 180, 190)
+    
+    BORDER = (80, 80, 90)
+    BORDER_ACTIVE = (200, 200, 200)
+
 # --- Gesture Utility ---
 
 class GestureManager:
     def __init__(self, detector):
         self.detector = detector
         self.hands = []
-        self.img = None
-        self.cursor = None
-        self.dist_pinch = 100
-        self.dist_drag = 100
-        self.pinch_info = (0, 0, 0, 0, 0, 0) # x1, y1, x2, y2, cx, cy
-        self.drag_info = (0, 0, 0, 0, 0, 0)
+        
+        # For multi-hand support
+        self.cursors = [] # List of (x,y) for each hand
+        self.all_finger_tips = [] # List of ((x1,y1), (x2,y2)) for each hand
+        self.all_dist_pinch = [] # List of pinch distances for each hand
+        self.all_dist_drag = [] # List of drag distances (index to middle) for each hand
         
         self.last_click_time = 0
         self.debounce_delay = 0.3
+        
+        # For primary hand compatibility (assuming first hand in list is primary)
+        self.primary_cursor = None
+        self.primary_dist_pinch = 100
+        self.primary_dist_drag = 100
 
     def update(self, img, hands):
         self.img = img
         self.hands = hands
-        self.cursor = None
-        self.dist_pinch = 100
-        self.dist_drag = 100
+        
+        # Reset for current frame
+        self.cursors = []
+        self.all_finger_tips = []
+        self.all_dist_pinch = []
+        self.all_dist_drag = []
+        self.primary_cursor = None
+        self.primary_dist_pinch = 100
+        self.primary_dist_drag = 100
 
-        if self.hands:
-            hand = self.hands[0]
+        for i, hand in enumerate(self.hands):
             lmList = hand["lmList"]
-            if len(lmList) > 12:
-                # Cursor is tip of index finger (Landmark 8)
-                self.cursor = lmList[8][0:2]
+            if len(lmList) > 12: # Ensure enough landmarks for calculations
+                p1 = lmList[8][0:2] # Index finger tip
+                p2 = lmList[4][0:2] # Thumb tip
+                cursor_pos = [(p1[0] + p2[0]) // 2, (p1[1] + p2[1]) // 2]
                 
                 # Pinch: Thumb (4) to Index (8)
-                length, info, _ = self.detector.findDistance(lmList[4][0:2], lmList[8][0:2], img=None)
-                self.dist_pinch = length
-                self.pinch_info = info
+                pinch_length, _, _ = self.detector.findDistance(lmList[4][0:2], lmList[8][0:2], img=None)
                 
                 # Drag: Index (8) to Middle (12)
-                length, info, _ = self.detector.findDistance(lmList[8][0:2], lmList[12][0:2], img=None)
-                self.dist_drag = length
-                self.drag_info = info
+                drag_length, _, _ = self.detector.findDistance(lmList[8][0:2], lmList[12][0:2], img=None)
+                
+                self.cursors.append(cursor_pos)
+                self.all_finger_tips.append((p1, p2))
+                self.all_dist_pinch.append(pinch_length)
+                self.all_dist_drag.append(drag_length)
 
-    def get_cursor(self):
-        return self.cursor
+                if i == 0: # Set primary cursor for general UI interaction
+                    self.primary_cursor = cursor_pos
+                    self.primary_dist_pinch = pinch_length
+                    self.primary_dist_drag = drag_length
+    
+    def get_cursor(self, hand_idx=0):
+        # Returns cursor for a specific hand, defaults to primary for backward compatibility
+        if hand_idx < len(self.cursors):
+            return self.cursors[hand_idx]
+        return None
+
+    def get_all_cursors(self):
+        return self.cursors
+
+    def get_pinch_distance(self, hand_idx=0):
+        if hand_idx < len(self.all_dist_pinch):
+            return self.all_dist_pinch[hand_idx]
+        return 1000 # Default large value if hand not found (not pinching)
+    
+    def get_drag_distance(self, hand_idx=0):
+        if hand_idx < len(self.all_dist_drag):
+            return self.all_dist_drag[hand_idx]
+        return 1000 # Default large value if hand not found (not dragging)
 
     def is_clicking(self, threshold=50):
-        """Returns True only on the rising edge of a pinch (with debounce)."""
-        if self.dist_pinch < threshold:
+        """Returns True only on the rising edge of a pinch (with debounce) for the primary hand."""
+        if self.primary_dist_pinch < threshold:
             if time.time() - self.last_click_time > self.debounce_delay:
                 self.last_click_time = time.time()
                 return True
         return False
 
-    def is_pinched(self, threshold=50):
-        """Returns True as long as the pinch is held (no debounce)."""
-        return self.dist_pinch < threshold
-
-    def is_dragging(self, threshold=50):
-        return self.dist_drag < threshold
+    def is_pinched(self, threshold=50, hand_idx=0):
+        """Returns True as long as the pinch is held (no debounce) for a specific hand."""
+        if hand_idx < len(self.all_dist_pinch):
+            return self.all_dist_pinch[hand_idx] < threshold
+        return False
+    
+    def is_dragging(self, threshold=50, hand_idx=0):
+        """Returns True as long as the drag gesture is held (no debounce) for a specific hand."""
+        if hand_idx < len(self.all_dist_drag):
+            return self.all_dist_drag[hand_idx] < threshold
+        return False
 
     def draw_cursor(self, img):
-        if self.cursor:
-            cx, cy = int(self.cursor[0]), int(self.cursor[1])
+        for i, cursor_pos in enumerate(self.cursors):
+            cx, cy = int(cursor_pos[0]), int(cursor_pos[1])
+            finger_tips = self.all_finger_tips[i]
+            (x1, y1), (x2, y2) = finger_tips
             
-            # Draw a mouse pointer arrow
-            # Tip at (cx, cy)
-            # Tail points down-right
-            pointer_pts = np.array([
-                [cx, cy],             # Tip
-                [cx + 15, cy + 25],   # Right corner
-                [cx + 5, cy + 25],    # Notch right
-                [cx, cy + 35],        # Tail bottom
-                [cx - 5, cy + 25],    # Notch left
-                [cx - 15, cy + 25]    # Left corner
-            ], np.int32)
-            
-            # Simpler Arrow Shape
-            pointer_pts = np.array([
-                [cx, cy],
-                [cx + 20, cy + 10],
-                [cx + 10, cy + 15],
-                [cx + 15, cy + 30],
-                [cx + 10, cy + 32],
-                [cx + 5, cy + 17],
-                [cx - 5, cy + 25]
-            ], np.int32)
-            
-            # Better Cursor Polygon (Classic Arrow)
-            cursor_poly = np.array([
-                [cx, cy],             # Tip
-                [cx, cy + 25],        # Left edge down
-                [cx + 8, cy + 20],    # Inner notch
-                [cx + 12, cy + 28],   # Tail part 1
-                [cx + 16, cy + 26],   # Tail part 2
-                [cx + 12, cy + 18],   # Inner notch
-                [cx + 20, cy + 18]    # Right edge
-            ], np.int32)
+            # Add unique color for second cursor
+            main_color = Theme.PRIMARY if i == 0 else (0, 255, 255) 
+            outline_color = (0, 0, 0)
 
-            cv2.fillPoly(img, [cursor_poly], (255, 255, 255)) # White fill
-            cv2.polylines(img, [cursor_poly], True, (0, 0, 0), 2) # Black outline
+            # 1. Finger Tips (Circles only, no connecting line)
+            # Index
+            cv2.circle(img, (x1, y1), 8, outline_color, -1, cv2.LINE_AA)
+            cv2.circle(img, (x1, y1), 8, main_color, 2, cv2.LINE_AA)
+            cv2.circle(img, (x1, y1), 3, main_color, -1, cv2.LINE_AA)
+            
+            # Thumb
+            cv2.circle(img, (x2, y2), 8, outline_color, -1, cv2.LINE_AA)
+            cv2.circle(img, (x2, y2), 8, main_color, 2, cv2.LINE_AA)
+            cv2.circle(img, (x2, y2), 3, main_color, -1, cv2.LINE_AA)
+            
+            # 2. Main Cursor (Standard Crosshair + Target)
+            cross_size = 12 
+            
+            # Target Circle
+            cv2.circle(img, (cx, cy), 5, outline_color, -1, cv2.LINE_AA)
+            cv2.circle(img, (cx, cy), 3, main_color, -1, cv2.LINE_AA)
+            
+            # Crosshair (Horizontal/Vertical)
+            # Black Border
+            cv2.line(img, (cx - cross_size, cy), (cx + cross_size, cy), outline_color, 6, cv2.LINE_AA)
+            cv2.line(img, (cx, cy - cross_size), (cx, cy + cross_size), outline_color, 6, cv2.LINE_AA)
+            
+            # White/Cyan Core
+            cv2.line(img, (cx - cross_size, cy), (cx + cross_size, cy), main_color, 2, cv2.LINE_AA)
+            cv2.line(img, (cx, cy - cross_size), (cx, cy + cross_size), main_color, 2, cv2.LINE_AA)
 
 # --- Drawing Utilities ---
 
@@ -362,16 +421,37 @@ def draw_bird(img, center, radius):
     cv2.ellipse(img, (cx - 5, cy + 5), (radius//2, radius//3), 0, 0, 360, (0, 0, 0), 2)
 
 class Button:
-    def __init__(self, pos, size, text, color=(50, 50, 50), text_color=(255, 255, 255), radius=10):
+    def __init__(self, pos, size, text, color=None, text_color=None, radius=10, style="standard"):
         self.pos = pos
         self.size = size
         self.text = text
-        self.color = color
-        self.original_color = color
-        self.hover_color = (min(color[0]+30, 255), min(color[1]+30, 255), min(color[2]+30, 255))
-        self.text_color = text_color
         self.radius = radius
         self.triggered_time = 0
+        
+        # Apply Theme if specific color not provided
+        if color is None:
+            if style == "primary":
+                self.color = Theme.PRIMARY
+                self.hover_color = Theme.PRIMARY_HOVER
+            elif style == "danger":
+                self.color = Theme.DANGER
+                self.hover_color = Theme.DANGER_HOVER
+            elif style == "secondary":
+                self.color = Theme.SECONDARY
+                self.hover_color = Theme.SECONDARY_HOVER
+            else: # Standard / Surface
+                self.color = Theme.SURFACE
+                self.hover_color = Theme.SURFACE_HOVER
+        else:
+            self.color = color
+            self.hover_color = (min(color[0]+30, 255), min(color[1]+30, 255), min(color[2]+30, 255))
+            
+        self.original_color = self.color
+        
+        if text_color is None:
+            self.text_color = Theme.TEXT_MAIN
+        else:
+            self.text_color = text_color
 
     def is_over(self, cursor):
         if not cursor: return False
@@ -380,14 +460,16 @@ class Button:
         w, h = self.size
         return px < cx < px + w and py < cy < py + h
 
-    def trigger_feedback(self, color=(0, 255, 0)):
+    def trigger_feedback(self, color=None):
         """Temporarily changes the button color to provide feedback."""
+        if color is None:
+            color = Theme.SUCCESS
         self.color = color
         self.triggered_time = time.time()
 
     def update(self):
         """Resets the color after a short duration."""
-        if self.triggered_time > 0 and (time.time() - self.triggered_time) > 0.2:
+        if self.triggered_time > 0 and (time.time() - self.triggered_time) > 0.1:
             self.color = self.original_color
             self.triggered_time = 0
 
@@ -400,11 +482,18 @@ class Button:
         px, py = self.pos
         w, h = self.size
         
+        # Draw Shadow (Offset)
+        shadow_offset = 5
+        draw_rounded_rectangle(img, (px + shadow_offset, py + shadow_offset), 
+                               (px + w + shadow_offset, py + h + shadow_offset), 
+                               (10, 10, 10), -1, self.radius)
+
         # Draw background
         draw_rounded_rectangle(img, (px, py), (px + w, py + h), current_color, -1, self.radius)
         
         # Draw border
-        draw_rounded_rectangle(img, (px, py), (px + w, py + h), (200, 200, 200), 2, self.radius)
+        border_col = Theme.BORDER_ACTIVE if is_hovered else Theme.BORDER
+        draw_rounded_rectangle(img, (px, py), (px + w, py + h), border_col, 2, self.radius)
         
         # Draw text
         cx, cy = px + w // 2, py + h // 2
